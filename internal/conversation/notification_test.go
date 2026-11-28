@@ -145,6 +145,69 @@ func TestAutomationNotifyUsesSystemLayout(t *testing.T) {
 	}
 }
 
+func TestAutomationNotifyIncludesTicket(t *testing.T) {
+	body, err := os.ReadFile("../../static/email-templates/base.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	funcs := htmltemplate.FuncMap{
+		"RootURL":  func() string { return "https://support.example.com" },
+		"SiteName": func() string { return "Support" },
+		"LogoURL":  func() string { return "" },
+	}
+	layout := htmltemplate.Must(htmltemplate.New("base").Funcs(funcs).Parse(string(body)))
+	templates := &template.Manager{}
+	if err := templates.Reload(nil /** webTpls **/, layout, funcs); err != nil {
+		t.Fatal(err)
+	}
+	agent := umodels.User{ID: 42, FirstName: "Agent", Email: null.StringFrom("agent@example.com"), Enabled: true}
+	conv := models.Conversation{
+		ID:              7,
+		UUID:            "conversation-a",
+		ReferenceNumber: "C-7",
+		Subject:         null.StringFrom(`Re: <KV16> "fuel"`),
+		LastMessage:     null.StringFrom("The sensor reads <b>2.5v</b>.\n\nOn Tue, Nick wrote:\n> old mail"),
+		Contact: models.ConversationContact{
+			FirstName: "Sam",
+			LastName:  "Lee",
+			Email:     null.StringFrom("sam&lee@example.com"),
+		},
+	}
+	lo := logf.New(logf.Opts{})
+	recorder := &automationEmailRecorder{}
+	m := &Manager{
+		lo:        &lo,
+		userStore: replyUserStore{agent: agent},
+		template:  templates,
+		dispatcher: notifier.NewDispatcher(notifier.DispatcherOpts{
+			Pipeline: nchannels.NewPipeline(recorder),
+			Prefs:    &replyPreferences{channels: []nmodels.NotificationChannel{nmodels.NotificationChannelEmail}},
+		}),
+	}
+	if err := m.notifyAutomation("New ticket", "A new support ticket has arrived.", []string{"user:42"}, conv); err != nil {
+		t.Fatal(err)
+	}
+	if len(recorder.deliveries) != 1 || recorder.deliveries[0].Recipient.Email == nil {
+		t.Fatal("automation email was not sent")
+	}
+	content := recorder.deliveries[0].Recipient.Email.Content
+	for _, want := range []string{
+		"A new support ticket has arrived.",
+		"Sam Lee",
+		"&lt;sam&amp;lee@example.com&gt;",
+		"Re: &lt;KV16&gt; &#34;fuel&#34;",
+		"The sensor reads &lt;b&gt;2.5v&lt;/b&gt;.",
+		"support.example.com/inboxes/all/conversation/conversation-a",
+	} {
+		if !strings.Contains(content, want) {
+			t.Errorf("automation email missing %q", want)
+		}
+	}
+	if strings.Contains(content, "<b>") || strings.Contains(content, "> old mail") || strings.Contains(content, "On Tue, Nick wrote:") {
+		t.Fatal("automation email kept raw HTML or the quoted reply")
+	}
+}
+
 func TestNotifyNewReplyChecksParticipantAccess(t *testing.T) {
 	db := testutil.NewDB(t, "reply_access")
 	var agentID, inboxID int

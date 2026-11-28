@@ -69,7 +69,15 @@ const (
 	conversationsListMaxPageSize = 500
 
 	automationNotifyEmailContent = `<p style="white-space: pre-line;">{{ .Message.Content }}</p>
-
+{{ if or .Contact.FullName .Contact.Email }}
+<p>{{ .Contact.FullName }}{{ if and .Contact.FullName .Contact.Email }} {{ end }}{{ if .Contact.Email }}&lt;{{ .Contact.Email }}&gt;{{ end }}</p>
+{{ end }}
+{{ if .Conversation.Subject }}
+<p>{{ .Conversation.Subject }}</p>
+{{ end }}
+{{ if .Conversation.LastMessage }}
+<blockquote style="background-color: #f5f5f5; padding: 12px; margin: 16px 0; border-left: 4px solid #ddd; white-space: pre-line;">{{ .Conversation.LastMessage }}</blockquote>
+{{ end }}
 <p>
 <a href="{{ RootURL }}/inboxes/all/conversation/{{ .Conversation.UUID }}">#{{ .Conversation.ReferenceNumber }}</a>
 </p>`
@@ -1788,8 +1796,12 @@ func (m *Manager) notifyAutomation(subject, message string, entries []string, co
 		userIDs = userIDs[:amodels.MaxNotifyRecipients]
 	}
 
+	lastMessage := stringutil.TrimPlainTextQuotes(conv.LastMessage.String)
 	recipients := m.buildNotificationRecipients(userIDs, func(recipient umodels.User) (string, string, error) {
 		data := template.BuildConversationData(conv, recipient, umodels.User{} /** author **/)
+		if conversation, ok := data["Conversation"].(map[string]any); ok {
+			conversation["LastMessage"] = lastMessage
+		}
 		data["Message"] = map[string]any{"Content": message}
 		content, err := m.template.RenderNotificationEmail(automationNotifyEmailContent, data)
 		return subject, content, err
