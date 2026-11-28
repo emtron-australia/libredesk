@@ -12,6 +12,7 @@ import (
 	"html"
 	htmltemplate "html/template"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,18 +69,20 @@ var (
 const (
 	conversationsListMaxPageSize = 500
 
-	automationNotifyEmailContent = `<p style="white-space: pre-line;">{{ .Message.Content }}</p>
-{{ if or .Contact.FullName .Contact.Email }}
-<p>{{ .Contact.FullName }}{{ if and .Contact.FullName .Contact.Email }} {{ end }}{{ if .Contact.Email }}&lt;{{ .Contact.Email }}&gt;{{ end }}</p>
-{{ end }}
-{{ if .Conversation.Subject }}
-<p>{{ .Conversation.Subject }}</p>
-{{ end }}
+	automationNotifyEmailContent = `<p>Hi {{ .Recipient.FirstName }},</p>
+
+<p style="white-space: pre-line;">{{ .Message.Content }}</p>
+
+<div>
+    {{ if .Contact.FullName }}From: {{ .Contact.FullName }}{{ if .Contact.Email }} ({{ .Contact.Email }}){{ end }}<br>{{ else if .Contact.Email }}From: {{ .Contact.Email }}<br>{{ end }}
+    Reference number: {{ .Conversation.ReferenceNumber }}<br>
+    {{ if .Conversation.Subject }}Subject: {{ .Conversation.Subject }}{{ end }}
+</div>
 {{ if .Conversation.LastMessage }}
 <blockquote style="background-color: #f5f5f5; padding: 12px; margin: 16px 0; border-left: 4px solid #ddd; white-space: pre-line;">{{ .Conversation.LastMessage }}</blockquote>
 {{ end }}
 <p>
-<a href="{{ RootURL }}/inboxes/all/conversation/{{ .Conversation.UUID }}">#{{ .Conversation.ReferenceNumber }}</a>
+    <a href="{{ RootURL }}/inboxes/all/conversation/{{ .Conversation.UUID }}">View conversation</a>
 </p>`
 	newReplyEmailDelay = 5 * time.Minute
 )
@@ -1340,9 +1343,13 @@ func (m *Manager) SendTransientEmail(inboxID, conversationID int, conversationUU
 
 // NotifyAssignment sends notifications (in-app, WebSocket, email) for an assigned conversation.
 func (m *Manager) NotifyAssignment(userIDs []int, conversation models.Conversation) error {
+	preview := customerMessagePreview(conversation)
 	recipients := m.buildNotificationRecipients(userIDs, func(recipient umodels.User) (string, string, error) {
-		content, subject, err := m.template.RenderStoredEmailTemplate(template.TmplConversationAssigned,
-			template.BuildConversationData(conversation, recipient, umodels.User{} /** author **/))
+		data := template.BuildConversationData(conversation, recipient, umodels.User{} /** author **/)
+		if details, ok := data["Conversation"].(map[string]any); ok {
+			details["LastMessage"] = preview
+		}
+		content, subject, err := m.template.RenderStoredEmailTemplate(template.TmplConversationAssigned, data)
 		return subject, content, err
 	})
 
@@ -1723,6 +1730,25 @@ func (m *Manager) ApplyAction(action amodels.RuleAction, conv models.Conversatio
 	return nil
 }
 
+var onWroteLine = regexp.MustCompile(`(?i)^on\b.{0,300}\bwrote:?\s*$`)
+
+// customerMessagePreview is the contact's latest text, without a trailing quoted reply or a status activity.
+func customerMessagePreview(conv models.Conversation) string {
+	text := strings.TrimSpace(conv.LastInteraction.String)
+	if text == "" {
+		text = conv.LastMessage.String
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	var kept []string
+	for _, line := range strings.Split(text, "\n") {
+		if onWroteLine.MatchString(strings.TrimSpace(line)) {
+			break
+		}
+		kept = append(kept, line)
+	}
+	return stringutil.TrimPlainTextQuotes(strings.Join(kept, "\n"))
+}
+
 func (m *Manager) notifyAutomation(subject, message string, entries []string, conv models.Conversation) error {
 	userIDs := m.resolveNotifyRecipients(entries, conv)
 	if len(userIDs) == 0 {
@@ -1734,7 +1760,7 @@ func (m *Manager) notifyAutomation(subject, message string, entries []string, co
 		userIDs = userIDs[:amodels.MaxNotifyRecipients]
 	}
 
-	lastMessage := stringutil.TrimPlainTextQuotes(conv.LastMessage.String)
+	lastMessage := customerMessagePreview(conv)
 	recipients := m.buildNotificationRecipients(userIDs, func(recipient umodels.User) (string, string, error) {
 		data := template.BuildConversationData(conv, recipient, umodels.User{} /** author **/)
 		if conversation, ok := data["Conversation"].(map[string]any); ok {

@@ -1179,9 +1179,13 @@ VALUES('email_notification'::template_type, '
 <p>A new conversation has been assigned to you:</p>
 
 <div>
-    Reference number: {{ .Conversation.ReferenceNumber }} <br>
-    Subject: {{ .Conversation.Subject }}
+    {{ if .Contact.FullName }}From: {{ .Contact.FullName }}{{ if .Contact.Email }} ({{ .Contact.Email }}){{ end }}<br>{{ else if .Contact.Email }}From: {{ .Contact.Email }}<br>{{ end }}
+    Reference number: {{ .Conversation.ReferenceNumber }}<br>
+    {{ if .Conversation.Subject }}Subject: {{ .Conversation.Subject }}{{ end }}
 </div>
+{{ if .Conversation.LastMessage }}
+<blockquote style="background-color: #f5f5f5; padding: 12px; margin: 16px 0; border-left: 4px solid #ddd; white-space: pre-line;">{{ .Conversation.LastMessage }}</blockquote>
+{{ end }}
 
 <p>
     <a href="{{ RootURL }}/inboxes/assigned/conversation/{{ .Conversation.UUID }}">View Conversation</a>

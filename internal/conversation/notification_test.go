@@ -166,7 +166,8 @@ func TestAutomationNotifyIncludesTicket(t *testing.T) {
 		UUID:            "conversation-a",
 		ReferenceNumber: "C-7",
 		Subject:         null.StringFrom(`Re: <KV16> "fuel"`),
-		LastMessage:     null.StringFrom("The sensor reads <b>2.5v</b>.\n\nOn Tue, Nick wrote:\n> old mail"),
+		LastMessage:     null.StringFrom("System  marked the conversation as Open"),
+		LastInteraction: null.StringFrom("The sensor reads <b>2.5v</b>.\n\nOn Fri, Nov 27, 2026 at 23:11 Adrian at Support <support@emtronaustralia.com.au> wrote:\nHi, the old reply"),
 		Contact: models.ConversationContact{
 			FirstName: "Sam",
 			LastName:  "Lee",
@@ -192,19 +193,21 @@ func TestAutomationNotifyIncludesTicket(t *testing.T) {
 	}
 	content := recorder.deliveries[0].Recipient.Email.Content
 	for _, want := range []string{
+		"Hi Agent,",
 		"A new support ticket has arrived.",
-		"Sam Lee",
-		"&lt;sam&amp;lee@example.com&gt;",
-		"Re: &lt;KV16&gt; &#34;fuel&#34;",
+		"From: Sam Lee (sam&amp;lee@example.com)",
+		"Reference number: C-7",
+		"Subject: Re: &lt;KV16&gt; &#34;fuel&#34;",
 		"The sensor reads &lt;b&gt;2.5v&lt;/b&gt;.",
+		"View conversation",
 		"support.example.com/inboxes/all/conversation/conversation-a",
 	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("automation email missing %q", want)
 		}
 	}
-	if strings.Contains(content, "<b>") || strings.Contains(content, "> old mail") || strings.Contains(content, "On Tue, Nick wrote:") {
-		t.Fatal("automation email kept raw HTML or the quoted reply")
+	if strings.Contains(content, "<b>") || strings.Contains(content, "old reply") || strings.Contains(content, "marked the conversation as Open") || strings.Contains(content, "On Fri, Nov 27") {
+		t.Fatal("automation email kept raw HTML, the status line, or the quoted reply")
 	}
 }
 
