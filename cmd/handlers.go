@@ -306,9 +306,9 @@ func initHandlers(g *fastglue.Fastglue, hub *ws.Hub) {
 	g.GET("/api/v1/ai/assistants/{id}/stats", perm(handleGetAIAssistantStats, "ai:manage"))
 
 	// AI FAQ learning: review queue for suggestions mined from resolved conversations + on/off setting.
-	g.GET("/api/v1/ai/faq-suggestions", perm(handleGetAIFaqSuggestions, "ai:manage"))
-	g.POST("/api/v1/ai/faq-suggestions/{id}/approve", perm(handleApproveAIFaqSuggestion, "ai:manage"))
-	g.POST("/api/v1/ai/faq-suggestions/{id}/reject", perm(handleRejectAIFaqSuggestion, "ai:manage"))
+	g.GET("/api/v1/ai/faq-suggestions", permAny(handleGetAIFaqSuggestions, "ai:review_suggestions", "ai:manage"))
+	g.POST("/api/v1/ai/faq-suggestions/{id}/approve", permAny(handleApproveAIFaqSuggestion, "ai:review_suggestions", "ai:manage"))
+	g.POST("/api/v1/ai/faq-suggestions/{id}/reject", permAny(handleRejectAIFaqSuggestion, "ai:review_suggestions", "ai:manage"))
 	g.GET("/api/v1/ai/faq-learning", perm(handleGetAIFaqLearning, "ai:manage"))
 	g.PUT("/api/v1/ai/faq-learning", perm(handleUpdateAIFaqLearning, "ai:manage"))
 

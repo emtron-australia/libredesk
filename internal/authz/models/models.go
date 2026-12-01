@@ -75,7 +75,8 @@ const (
 	PermOIDCManage = "oidc:manage"
 
 	// AI
-	PermAIManage = "ai:manage"
+	PermAIManage            = "ai:manage"
+	PermAIReviewSuggestions = "ai:review_suggestions"
 
 	// Help center
 	PermHelpCenterManage = "help_center:manage"
@@ -135,6 +136,7 @@ var validPermissions = map[string]struct{}{
 	PermNotificationSettingsManage:      {},
 	PermOIDCManage:                      {},
 	PermAIManage:                        {},
+	PermAIReviewSuggestions:             {},
 	PermHelpCenterManage:                {},
 	PermCustomAttributesManage:          {},
 	PermContactsReadAll:                 {},

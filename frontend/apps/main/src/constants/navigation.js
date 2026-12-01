@@ -75,7 +75,7 @@ export const adminNavItems = [
       {
         titleKey: 'admin.ai.suggestions',
         href: '/admin/ai/suggestions',
-        permission: 'ai:manage',
+        permission: ['ai:review_suggestions', 'ai:manage'],
         isTitleKeyPlural: true,
         icon: 'Lightbulb'
       },

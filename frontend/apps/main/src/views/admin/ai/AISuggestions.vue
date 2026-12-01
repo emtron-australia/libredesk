@@ -2,7 +2,7 @@
   <AdminSplitLayout>
     <template #content>
       <LoadingOverlay :loading="isLoading" reserve-height>
-        <div class="mb-6">
+        <div v-if="canManageAI" class="mb-6">
           <DotLoader v-if="isLoadingLearning" />
           <SwitchField
             v-else
@@ -76,7 +76,7 @@
 <script setup>
 import AdminToolbar from '@main/layouts/admin/AdminToolbar.vue'
 
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import AdminSplitLayout from '@/layouts/admin/AdminSplitLayout.vue'
 import LoadingOverlay from '@main/components/layout/LoadingOverlay.vue'
 import DataTable from '@main/components/datatable/DataTable.vue'
@@ -99,10 +99,14 @@ import { EMITTER_EVENTS } from '@/constants/emitterEvents.js'
 import { handleHTTPError } from '@shared-ui/utils/http.js'
 import { useI18n } from 'vue-i18n'
 import api from '@/api'
+import { useUserStore } from '@/stores/user'
+import { permissions } from '@/constants/permissions'
 
 const searchTerm = ref('')
 const { t } = useI18n()
 const emitter = useEmitter()
+const userStore = useUserStore()
+const canManageAI = computed(() => userStore.can(permissions.AI_MANAGE))
 const isLoading = ref(false)
 const submitting = ref(false)
 
@@ -118,7 +122,6 @@ const isLoadingLearning = ref(false)
 
 onMounted(() => {
   getSuggestions()
-  getLearning()
 })
 
 const getSuggestions = async () => {
@@ -150,6 +153,10 @@ const getLearning = async () => {
     isLoadingLearning.value = false
   }
 }
+
+watch(canManageAI, (allowed) => {
+  if (allowed) getLearning()
+}, { immediate: true })
 
 const toggleLearning = async (val) => {
   try {
