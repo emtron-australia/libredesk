@@ -472,6 +472,7 @@
   "admin.oidc.help": "Configure single sign-on with one or more OpenID Connect providers.",
   "admin.role.activityLog.manage": "Manage activity log",
   "admin.role.ai.manage": "Manage AI features",
+  "admin.role.ai.reviewSuggestions": "Review AI suggestions",
   "admin.role.automations.manage": "Manage automations",
   "admin.role.businessHours.manage": "Manage business hours",
   "admin.role.cannotModifyAdminRole": "Cannot modify admin role, Please create a new role.",

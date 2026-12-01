@@ -139,7 +139,12 @@ func auth(handler fastglue.FastRequestHandler) fastglue.FastRequestHandler {
 
 // perm checks if the user has the required permission to access the endpoint.
 // Supports both API key authentication (Authorization header) and session-based authentication.
-func perm(handler fastglue.FastRequestHandler, perm string) fastglue.FastRequestHandler {
+func perm(handler fastglue.FastRequestHandler, permission string) fastglue.FastRequestHandler {
+	return permAny(handler, permission)
+}
+
+// permAny allows the request when the user has any one of the listed permissions.
+func permAny(handler fastglue.FastRequestHandler, permissions ...string) fastglue.FastRequestHandler {
 	return func(r *fastglue.Request) error {
 		var app = r.Context.(*App)
 
@@ -155,18 +160,23 @@ func perm(handler fastglue.FastRequestHandler, perm string) fastglue.FastRequest
 			return sendErrorEnvelope(r, err)
 		}
 
-		// Split the permission string into object and action and enforce it.
-		parts := strings.Split(perm, ":")
-		if len(parts) != 2 {
-			return r.SendErrorEnvelope(http.StatusInternalServerError, app.i18n.T("validation.invalidPermission"), nil, envelope.GeneralError)
+		allowed := false
+		for _, permission := range permissions {
+			parts := strings.Split(permission, ":")
+			if len(parts) != 2 {
+				return r.SendErrorEnvelope(http.StatusInternalServerError, app.i18n.T("validation.invalidPermission"), nil, envelope.GeneralError)
+			}
+			ok, err := app.authz.Enforce(user, parts[0], parts[1])
+			if err != nil {
+				app.lo.Error("error checking permission", "error", err)
+				return r.SendErrorEnvelope(http.StatusInternalServerError, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.GeneralError)
+			}
+			if ok {
+				allowed = true
+				break
+			}
 		}
-		object, action := parts[0], parts[1]
-		ok, err := app.authz.Enforce(user, object, action)
-		if err != nil {
-			app.lo.Error("error checking permission", "error", err)
-			return r.SendErrorEnvelope(http.StatusInternalServerError, app.i18n.T("globals.messages.somethingWentWrong"), nil, envelope.GeneralError)
-		}
-		if !ok {
+		if !allowed {
 			return r.SendErrorEnvelope(http.StatusForbidden, app.i18n.T("status.deniedPermission"), nil, envelope.PermissionError)
 		}
 
