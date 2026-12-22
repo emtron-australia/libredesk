@@ -1380,6 +1380,7 @@ func (m *Manager) NotifyAssignment(userIDs []int, conversation models.Conversati
 	preview := customerMessagePreview(conversation)
 	recipients := m.buildNotificationRecipients(userIDs, func(recipient umodels.User) (string, string, error) {
 		data := template.BuildConversationData(conversation, recipient, umodels.User{} /** author **/)
+		notificationEmailData(data)
 		if details, ok := data["Conversation"].(map[string]any); ok {
 			details["LastMessage"] = preview
 		}
@@ -1493,9 +1494,11 @@ func (m *Manager) sendReplyNotification(conversation models.Conversation, messag
 
 	recipients := m.buildNotificationRecipients(candidateIDs, func(recipient umodels.User) (string, string, error) {
 		data := template.BuildConversationData(conversation, recipient, author)
+		notificationEmailData(data)
+		emailText := notificationPlainText(messageText)
 		data["Message"] = map[string]any{
 			"UUID":    message.UUID,
-			"Content": htmltemplate.HTML(strings.ReplaceAll(html.EscapeString(messageText), "\n", "<br>")),
+			"Content": htmltemplate.HTML(strings.ReplaceAll(html.EscapeString(emailText), "\n", "<br>")),
 		}
 		content, subject, err := m.template.RenderStoredEmailTemplate(group.tmpl, data)
 		return subject, content, err
@@ -1801,6 +1804,7 @@ func customerMessagePreview(conv models.Conversation) string {
 		text = conv.LastMessage.String
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = stripNotificationHTML(text)
 	var kept []string
 	for _, line := range strings.Split(text, "\n") {
 		if onWroteLine.MatchString(strings.TrimSpace(line)) {
@@ -1808,7 +1812,7 @@ func customerMessagePreview(conv models.Conversation) string {
 		}
 		kept = append(kept, line)
 	}
-	return stringutil.TrimPlainTextQuotes(strings.Join(kept, "\n"))
+	return notificationPlainText(stringutil.TrimPlainTextQuotes(strings.Join(kept, "\n")))
 }
 
 func (m *Manager) notifyAutomation(subject, message string, entries []string, conv models.Conversation) error {
@@ -1825,6 +1829,7 @@ func (m *Manager) notifyAutomation(subject, message string, entries []string, co
 	lastMessage := customerMessagePreview(conv)
 	recipients := m.buildNotificationRecipients(userIDs, func(recipient umodels.User) (string, string, error) {
 		data := template.BuildConversationData(conv, recipient, umodels.User{} /** author **/)
+		notificationEmailData(data)
 		if conversation, ok := data["Conversation"].(map[string]any); ok {
 			conversation["LastMessage"] = lastMessage
 		}

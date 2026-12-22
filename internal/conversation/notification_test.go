@@ -165,9 +165,9 @@ func TestAutomationNotifyIncludesTicket(t *testing.T) {
 		ID:              7,
 		UUID:            "conversation-a",
 		ReferenceNumber: "C-7",
-		Subject:         null.StringFrom(`Re: <KV16> "fuel"`),
+		Subject:         null.StringFrom(`Re: <KV16> "fuel" https://phish.example/login`),
 		LastMessage:     null.StringFrom("System  marked the conversation as Open"),
-		LastInteraction: null.StringFrom("The sensor reads <b>2.5v</b>.\n\nOn Fri, Nov 27, 2026 at 23:11 Adrian at Support <support@emtronaustralia.com.au> wrote:\nHi, the old reply"),
+		LastInteraction: null.StringFrom("The sensor reads <b>2.5v</b>. Please sign in at https://phish.example/reset.\n\nOn Fri, Nov 27, 2026 at 23:11 Adrian at Support <support@emtronaustralia.com.au> wrote:\nHi, the old reply"),
 		Contact: models.ConversationContact{
 			FirstName: "Sam",
 			LastName:  "Lee",
@@ -197,8 +197,8 @@ func TestAutomationNotifyIncludesTicket(t *testing.T) {
 		"A new support ticket has arrived.",
 		"From: Sam Lee (sam&amp;lee@example.com)",
 		"Reference number: C-7",
-		"Subject: Re: &lt;KV16&gt; &#34;fuel&#34;",
-		"The sensor reads &lt;b&gt;2.5v&lt;/b&gt;.",
+		"Subject: Re: &lt;KV16&gt; &#34;fuel&#34; https[:]//phish[.]example/login",
+		"The sensor reads 2.5v. Please sign in at https[:]//phish[.]example/reset.",
 		"View conversation",
 		"support.example.com/inboxes/all/conversation/conversation-a",
 	} {
@@ -206,8 +206,62 @@ func TestAutomationNotifyIncludesTicket(t *testing.T) {
 			t.Errorf("automation email missing %q", want)
 		}
 	}
-	if strings.Contains(content, "<b>") || strings.Contains(content, "old reply") || strings.Contains(content, "marked the conversation as Open") || strings.Contains(content, "On Fri, Nov 27") {
-		t.Fatal("automation email kept raw HTML, the status line, or the quoted reply")
+	if strings.Contains(content, "<b>") || strings.Contains(content, "&lt;b&gt;") || strings.Contains(content, "https://phish.example") || strings.Contains(content, "old reply") || strings.Contains(content, "marked the conversation as Open") || strings.Contains(content, "On Fri, Nov 27") {
+		t.Fatal("automation email kept HTML, a clickable customer URL, the status line, or the quoted reply")
+	}
+}
+
+func TestNotificationPlainText(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "strips tags and keeps the words",
+			in:   `The sensor reads <b>2.5v</b>.`,
+			want: "The sensor reads 2.5v.",
+		},
+		{
+			name: "drops a disguised link target",
+			in:   `<p>Please <a href="https://evil.example/login">verify your account</a>.</p>`,
+			want: "Please verify your account.",
+		},
+		{
+			name: "keeps a plain email address in angle brackets",
+			in:   "From: David <david@example.com>",
+			want: "From: David <david@example.com>",
+		},
+		{
+			name: "defangs a typed URL",
+			in:   "Reset here: https://phish.example/login.",
+			want: "Reset here: https[:]//phish[.]example/login.",
+		},
+		{
+			name: "drops a markdown link target",
+			in:   "See [the guide](https://evil.example/guide) first.",
+			want: "See the guide first.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := notificationPlainText(tt.in); got != tt.want {
+				t.Fatalf("notificationPlainText(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCustomerMessagePreviewStripsPhishingHTML(t *testing.T) {
+	conv := models.Conversation{
+		LastInteraction: null.StringFrom(`<div>Need help with the ECU.</div><p><a href="https://evil.example/login">Open the support portal</a></p>`),
+	}
+	got := customerMessagePreview(conv)
+	if got != "Need help with the ECU.\n\nOpen the support portal" {
+		t.Fatalf("preview = %q", got)
+	}
+	if strings.Contains(got, "evil.example") || strings.Contains(got, "<") {
+		t.Fatalf("preview kept a link or HTML: %q", got)
 	}
 }
 
